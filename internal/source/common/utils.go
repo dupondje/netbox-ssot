@@ -3,6 +3,7 @@ package common
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"strings"
 
 	"github.com/bl4ko/netbox-ssot/internal/constants"
@@ -11,14 +12,11 @@ import (
 	"github.com/bl4ko/netbox-ssot/internal/utils"
 )
 
-// Function that matches cluster to tenant using regexRelationsMap.
-//
-// In case there is no match or regexRelations is nil, it will return nil.
 func MatchClusterToTenant(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
 	clusterName string,
-	clusterTenantRelations map[string]string,
+	clusterTenantRelations utils.RegexRelations,
 ) (*objects.Tenant, error) {
 	if clusterTenantRelations == nil {
 		return nil, nil
@@ -44,14 +42,11 @@ func MatchClusterToTenant(
 	return nil, nil
 }
 
-// Function that matches cluster to tenant using regexRelationsMap.
-//
-// In case there is no match or regexRelations is nil, it will return nil.
 func MatchClusterToSite(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
 	clusterName string,
-	clusterSiteRelations map[string]string,
+	clusterSiteRelations utils.RegexRelations,
 ) (*objects.Site, error) {
 	if clusterSiteRelations == nil {
 		return nil, nil
@@ -77,17 +72,13 @@ func MatchClusterToSite(
 	return nil, nil
 }
 
-// Function that matches vlanName to vlanGroupName using regexRelationsMap.
-//
-// If no match is found and defaultGroupName is non-empty, a VLAN group with that name is created.
-// Otherwise falls back to the default site-scoped VLAN group.
 func MatchVlanToGroup(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
 	vlanName string,
 	vlanSite *objects.Site,
-	vlanGroupRelations map[string]string,
-	vlanGroupSiteRelations map[string]string,
+	vlanGroupRelations utils.RegexRelations,
+	vlanGroupSiteRelations utils.RegexRelations,
 	defaultGroupName string,
 ) (*objects.VlanGroup, error) {
 	createFallbackGroup := func() (*objects.VlanGroup, error) {
@@ -153,14 +144,11 @@ func MatchVlanToGroup(
 	return createFallbackGroup()
 }
 
-// Function that matches vlanName to tenant using vlanTenantRelations regex relations map.
-//
-// In case there is no match or vlanTenantRelations is nil, it will return nil.
 func MatchVlanToTenant(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
 	vlanName string,
-	vlanTenantRelations map[string]string,
+	vlanTenantRelations utils.RegexRelations,
 ) (*objects.Tenant, error) {
 	if vlanTenantRelations == nil {
 		return nil, nil
@@ -187,14 +175,11 @@ func MatchVlanToTenant(
 	return nil, nil
 }
 
-// MathcVlanToSite matches vlanName to Site using vlanSiteRelations.
-//
-// In case there is no match or vlanSiteRelations is nil, it returns nil.
 func MatchVlanToSite(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
 	vlanName string,
-	vlanSiteRelations map[string]string,
+	vlanSiteRelations utils.RegexRelations,
 ) (*objects.Site, error) {
 	if vlanSiteRelations == nil {
 		return nil, nil
@@ -220,14 +205,11 @@ func MatchVlanToSite(
 	return nil, nil
 }
 
-// Function that matches Host from hostName to Site using hostSiteRelations.
-//
-// In case that there is not match or hostSiteRelations is nil, it will return default site.
 func MatchHostToSite(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
 	hostName string,
-	hostSiteRelations map[string]string,
+	hostSiteRelations utils.RegexRelations,
 ) (*objects.Site, error) {
 	if hostSiteRelations == nil {
 		return nil, nil
@@ -250,14 +232,11 @@ func MatchHostToSite(
 	return site, nil
 }
 
-// Function that matches Host from hostName to Tenant using hostTenantRelations.
-//
-// In case that there is not match or hostTenantRelations is nil, it will return nil.
 func MatchHostToTenant(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
 	hostName string,
-	hostTenantRelations map[string]string,
+	hostTenantRelations utils.RegexRelations,
 ) (*objects.Tenant, error) {
 	if hostTenantRelations == nil {
 		return nil, nil
@@ -279,14 +258,11 @@ func MatchHostToTenant(
 	return nil, nil
 }
 
-// MatchHostToRole matches Host from hostName to DeviceRole using hostRoleRelations.
-//
-// In case that there is not match or hostRoleRelations is nil, it will return nil.
 func MatchHostToRole(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
 	hostName string,
-	hostRoleRelations map[string]string,
+	hostRoleRelations utils.RegexRelations,
 ) (*objects.DeviceRole, error) {
 	if hostRoleRelations == nil {
 		return nil, nil
@@ -308,14 +284,11 @@ func MatchHostToRole(
 	return nil, nil
 }
 
-// Function that matches Vm from vmName to Tenant using vmTenantRelations.
-//
-// In case that there is not match or hostTenantRelations is nil, it will return nil.
 func MatchVMToTenant(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
 	vmName string,
-	vmTenantRelations map[string]string,
+	vmTenantRelations utils.RegexRelations,
 ) (*objects.Tenant, error) {
 	if vmTenantRelations == nil {
 		return nil, nil
@@ -341,14 +314,11 @@ func MatchVMToTenant(
 	return nil, nil
 }
 
-// MatchVMToRole matches VM from vmName to DeviceRole using vmRoleRelations.
-//
-// In case that there is not match or hostRoleRelations is nil, it will return nil.
 func MatchVMToRole(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
 	vmName string,
-	vmRoleRelations map[string]string,
+	vmRoleRelations utils.RegexRelations,
 ) (*objects.DeviceRole, error) {
 	if vmRoleRelations == nil {
 		return nil, nil
@@ -370,7 +340,6 @@ func MatchVMToRole(
 	return nil, nil
 }
 
-// CreateMACAddressForObjectType creates MAC address for object type.
 func CreateMACAddressForObjectType(
 	ctx context.Context,
 	nbi *inventory.NetboxInventory,
@@ -392,6 +361,58 @@ func CreateMACAddressForObjectType(
 		)
 	}
 	return nbMACAddress, nil
+}
+
+func SelectPrimaryIPs(
+	ipv4Addresses []*objects.IPAddress,
+	ipv6Addresses []*objects.IPAddress,
+	defaultGatewayIPv4 string,
+	defaultGatewayIPv6 string,
+	permittedSubnets []string,
+	ignoredSubnets []string,
+) (*objects.IPAddress, *objects.IPAddress) {
+	return selectPrimaryIP(ipv4Addresses, defaultGatewayIPv4, permittedSubnets, ignoredSubnets),
+		selectPrimaryIP(ipv6Addresses, defaultGatewayIPv6, permittedSubnets, ignoredSubnets)
+}
+
+func selectPrimaryIP(
+	addresses []*objects.IPAddress,
+	defaultGateway string,
+	permittedSubnets []string,
+	ignoredSubnets []string,
+) *objects.IPAddress {
+	var best *objects.IPAddress
+	bestScore := -1
+	for _, addr := range addresses {
+		if addr == nil || !utils.IsPermittedIPAddress(addr.Address, permittedSubnets, ignoredSubnets) {
+			continue
+		}
+		ip, err := parseIPAddr(addr.Address)
+		if err != nil || ip.IsLoopback() || ip.IsUnspecified() ||
+			ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+			continue
+		}
+		score := 0
+		if defaultGateway != "" && utils.SubnetContainsIPAddress(defaultGateway, addr.Address) {
+			score += 2
+		}
+		if addr.Status == nil || *addr.Status != objects.IPAddressStatusDeprecated {
+			score++
+		}
+		if score > bestScore {
+			best = addr
+			bestScore = score
+		}
+	}
+	return best
+}
+
+func parseIPAddr(address string) (netip.Addr, error) {
+	cleaned := utils.RemoveZoneIndexFromIPAddress(address)
+	if idx := strings.Index(cleaned, "/"); idx != -1 {
+		cleaned = cleaned[:idx]
+	}
+	return netip.ParseAddr(cleaned)
 }
 
 func SetPrimaryIPAddressForObject(
@@ -447,20 +468,15 @@ func SetPrimaryMACForInterface(
 	return nil
 }
 
-// MatchIPToVRF matches an IP address to a VRF using ipVrfRelations regex map.
-// The IP can be in CIDR format ("10.0.0.1/24") or plain ("10.0.0.1").
-//
-// In case there is no match or ipVrfRelations is nil, it returns nil (global routing table).
 func MatchIPToVRF(
 	_ context.Context,
 	nbi *inventory.NetboxInventory,
 	ipAddress string,
-	ipVrfRelations map[string]string,
+	ipVrfRelations utils.RegexRelations,
 ) (*objects.VRF, error) {
 	if ipVrfRelations == nil {
 		return nil, nil
 	}
-	// Strip mask if present: "10.0.0.1/24" -> "10.0.0.1"
 	ip := ipAddress
 	if idx := strings.Index(ipAddress, "/"); idx != -1 {
 		ip = ipAddress[:idx]

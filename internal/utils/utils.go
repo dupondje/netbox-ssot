@@ -21,8 +21,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Validates array of regex relations
-// Regex relation is a string of format "regex = value".
 func ValidateRegexRelations(regexRelations []string) error {
 	for _, regexRelation := range regexRelations {
 		relation := strings.Split(regexRelation, "=")
@@ -41,63 +39,67 @@ func ValidateRegexRelations(regexRelations []string) error {
 	return nil
 }
 
-// Converts array of strings, that are of form "regex = value", to a map
-// where key is regex and value is value.
-func ConvertStringsToRegexPairs(input []string) map[string]string {
-	output := make(map[string]string, len(input))
+type RegexRelation struct {
+	Regex string
+	Value string
+}
+
+type RegexRelations []RegexRelation
+
+func (r RegexRelations) GetValue(key string) (string, bool) {
+	for _, relation := range r {
+		if relation.Regex == key {
+			return relation.Value, true
+		}
+	}
+	return "", false
+}
+
+func ConvertStringsToRegexPairs(input []string) RegexRelations {
+	output := make(RegexRelations, 0, len(input))
 	for _, s := range input {
 		pair := strings.Split(s, "=")
-		output[strings.TrimSpace(pair[0])] = strings.TrimSpace(pair[1])
+		output = append(output, RegexRelation{
+			Regex: strings.TrimSpace(pair[0]),
+			Value: strings.TrimSpace(pair[1]),
+		})
 	}
 	return output
 }
 
-// Matches input string to a regex from input map patterns,
-// and returns the value. If there is no match, it returns an empty string.
-func MatchStringToValue(input string, patterns map[string]string) (string, error) {
-	for regex, value := range patterns {
-		matched, err := regexp.MatchString(regex, input)
+func MatchStringToValue(input string, relations RegexRelations) (string, error) {
+	for _, relation := range relations {
+		matched, err := regexp.MatchString(relation.Regex, input)
 		if err != nil {
 			return "", err
 		}
 		if matched {
-			return value, nil
+			return relation.Value, nil
 		}
 	}
 	return "", nil
 }
 
-// Converts string name to its slugified version.
-// Slugified version can only contain: lowercase letters, numbers,
-// underscores or hyphens.
-// e.g. "My Name" -> "my-name"
-// e.g. "  @Test@ " -> "test".
 func Slugify(name string) string {
 	name = strings.TrimSpace(name)
 	name = strings.ToLower(name)
 	name = strings.ReplaceAll(name, " ", "-")
 
-	// Remove characters except lowercase letters, numbers, underscores, hyphens
 	reg := regexp.MustCompile("[^a-z0-9_-]+")
 	name = reg.ReplaceAllString(name, "")
 	return name
 }
 
-// Converts string name to its alphanumeric representation
-// with underscored only.
 func Alphanumeric(name string) string {
 	name = strings.TrimSpace(name)
 	name = strings.ToLower(name)
 	name = strings.ReplaceAll(name, " ", "_")
 
-	// Remove characters except lowercase letters, numbers, underscores
 	reg := regexp.MustCompile("[^a-z0-9_]+")
 	name = reg.ReplaceAllString(name, "")
 	return name
 }
 
-// Function that returns true if the given interface name should be
-// filtered out, or false if it shouldn't be.
 func FilterInterfaceName(ifaceName string, ifaceFilter string) bool {
 	if ifaceFilter == "" {
 		return false
@@ -106,10 +108,7 @@ func FilterInterfaceName(ifaceName string, ifaceFilter string) bool {
 	return compiledFilter.MatchString(ifaceName)
 }
 
-// ExtractFunctionName attempts to extract the name of a function regardless of its signature.
-// Note: This function sacrifices type safety and assumes the caller ensures the correct usage.
 func ExtractFunctionName(i interface{}) string {
-	// Ensure the provided interface is actually a function
 	if reflect.TypeOf(i).Kind() != reflect.Func {
 		panic("Argument to extractFunctionName is not a function!")
 	}
@@ -121,14 +120,11 @@ func ExtractFunctionName(i interface{}) string {
 	return funcNameFull
 }
 
-// ExtractFunctionNameWithTrimPrefix extracts the function name and trims the prefix.
-// Note: This function sacrifices type safety and assumes the caller ensures the correct usage.
 func ExtractFunctionNameWithTrimPrefix(i interface{}, prefix string) string {
 	funcNameFull := ExtractFunctionName(i)
 	return strings.TrimPrefix(funcNameFull, prefix)
 }
 
-// Converts strings of format fieldName = value to map[fieldName] = value.
 func ConvertStringsToPairs(input []string) map[string]string {
 	output := make(map[string]string, len(input))
 	for _, s := range input {
@@ -138,36 +134,26 @@ func ConvertStringsToPairs(input []string) map[string]string {
 	return output
 }
 
-// Define a new type that implements the runes.Set interface.
 type mnSet struct{}
 
-// Contains implements the runes.Set interface for mnSet.
-// It returns true if the rune is a nonspacing mark.
 func (mnSet) Contains(r rune) bool {
 	return unicode.Is(unicode.Mn, r)
 }
 
-// Function that removes diacritics and normalizes strings.
 func removeDiacritics(s string) string {
 	t := transform.Chain(norm.NFD, runes.Remove(mnSet{}), norm.NFC)
 	result, _, _ := transform.String(t, s)
 	return result
 }
 
-// Function that matches array of names to array of emails (which could be subset of it).
-// It returns a map of name -> email.
-//
-// E.g. names = ["John Doe", "Jane Doe"], emails = ["jane.doe@example"]
-// Output: map["Jane Doe"] = "jane.doe@example".
 func MatchNamesWithEmails(
 	ctx context.Context,
 	names []string,
 	emails []string,
 	logger *logger.Logger,
 ) map[string]string {
-	normalizedNames := make(map[string]string) // Map for easy lookup
+	normalizedNames := make(map[string]string)
 	for _, name := range names {
-		// Normalize name: remove diacritics, spaces, and convert to lowercase
 		normalized := strings.ReplaceAll(strings.ToLower(removeDiacritics(name)), " ", "")
 		normalizedNames[normalized] = name
 	}
@@ -175,23 +161,18 @@ func MatchNamesWithEmails(
 	matches := make(map[string]string)
 	for _, email := range emails {
 		username := strings.Split(strings.ToLower(email), "@")[0]
-		username = strings.ReplaceAll(username, ".", "") // Remove common separators
+		username = strings.ReplaceAll(username, ".", "")
 		username = strings.ReplaceAll(username, "_", "")
 
-		// Try to find a match
 		if name, exists := normalizedNames[username]; exists {
 			matches[name] = email
 		} else {
-			// Handle no match or implement additional matching logic
 			logger.Debugf(ctx, "No direct match found for email: %s", email)
 		}
 	}
 	return matches
 }
 
-// SerializeEmails receieve an array of emails and
-// transforms each array to lowercase strings and
-// removes any whitespace.
 func SerializeEmails(emails []string) []string {
 	serializedEmails := make([]string, len(emails))
 	for i, email := range emails {
@@ -200,10 +181,6 @@ func SerializeEmails(emails []string) []string {
 	return serializedEmails
 }
 
-// SerializeOwner receives an owner string and serializes it in the following way.
-// If owner string is composed of name and surname, it returns the name and surname
-// capitalized and separated by a space. If owner string is composed of only one word,
-// it returns the word capitalized.
 func SerializeOwner(owner string) string {
 	owner = strings.TrimSpace(owner)
 	owner = strings.ToLower(owner)
@@ -212,9 +189,6 @@ func SerializeOwner(owner string) string {
 	return owner
 }
 
-// SerializeOwners receives an array of owners and serializes each owner
-// in the following way. If owner string is composed of name and surname,
-// it returns the name and surname capitalized and separated by a space.
 func SerializeOwners(owners []string) []string {
 	serializedOwners := make([]string, len(owners))
 	for i, owner := range owners {
@@ -223,15 +197,12 @@ func SerializeOwners(owners []string) []string {
 	return serializedOwners
 }
 
-// Function that loads additional certs from the given certDirPath.
-// In case empty certPath is provided, deefault cert pool is returned.
 func LoadExtraCert(certPath string) (*x509.CertPool, error) {
 	rootCAs, err := x509.SystemCertPool()
 	if err != nil {
 		return nil, fmt.Errorf("system cert pool: %s", err)
 	}
 	if certPath != "" {
-		// Read in the cert file
 		certFile, err := os.ReadFile(certPath)
 		if err != nil {
 			return nil, fmt.Errorf("read cert file: %s", err)
@@ -244,8 +215,6 @@ func LoadExtraCert(certPath string) (*x509.CertPool, error) {
 	return rootCAs, nil
 }
 
-// Function that returns Transport config with extra cert from
-// cert path loaded.
 func LoadExtraCertInTransportConfig(certPath string) (*http.Transport, error) {
 	rootCAs, err := LoadExtraCert(certPath)
 	if err != nil {

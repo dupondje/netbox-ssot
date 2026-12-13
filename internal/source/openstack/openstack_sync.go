@@ -2,6 +2,7 @@ package openstack
 
 import (
 	"fmt"
+	"net/netip"
 	"regexp"
 
 	"github.com/bl4ko/netbox-ssot/internal/constants"
@@ -9,17 +10,15 @@ import (
 	"github.com/bl4ko/netbox-ssot/internal/netbox/objects"
 	"github.com/bl4ko/netbox-ssot/internal/source/common"
 	"github.com/bl4ko/netbox-ssot/internal/utils"
+	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/subnets"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
 
 const (
-	// GBToMBConversion is the multiplier to convert GB to MB.
 	GBToMBConversion = 1024
-	// RegexMatchGroups is the expected number of groups in platform name regex.
 	RegexMatchGroups = 3
-	// IPv6Version is the version number for IPv6.
-	IPv6Version = 6
+	IPv6Version      = 6
 )
 
 func (oss *Source) syncServers(nbi *inventory.NetboxInventory) error {
@@ -71,15 +70,12 @@ func (oss *Source) syncServers(nbi *inventory.NetboxInventory) error {
 		return fmt.Errorf("error adding cluster: %s", err)
 	}
 
-	// Determine VM Role
 	vmRole, err := nbi.AddVMDeviceRole(oss.Ctx)
 	if err != nil {
 		return fmt.Errorf("error adding vm device role: %s", err)
 	}
 
-	// 2. Iterate through servers and sync them as VirtualMachines
 	for _, server := range oss.Servers {
-		// Find flavor for resources
 		var vcpus float32
 		var memory int
 		var disk int
@@ -89,14 +85,13 @@ func (oss *Source) syncServers(nbi *inventory.NetboxInventory) error {
 				if flavor.ID == fMap["id"] {
 					vcpus = float32(flavor.VCPUs)
 					memory = flavor.RAM
-					disk = flavor.Disk // GB
+					disk = flavor.Disk
 					flavorName = flavor.Name
 					break
 				}
 			}
 		}
 
-		// Determine Platform
 		platformName := oss.getPlatformName(&server)
 		platform, err := nbi.AddPlatform(oss.Ctx, &objects.Platform{
 			Name: platformName,
@@ -106,7 +101,6 @@ func (oss *Source) syncServers(nbi *inventory.NetboxInventory) error {
 			return fmt.Errorf("error adding platform: %s", err)
 		}
 
-		// Determine VM Status
 		vmStatus := &objects.VMStatusActive
 		if server.Status != "ACTIVE" && server.VMState != "active" {
 			vmStatus = &objects.VMStatusOffline
@@ -136,13 +130,11 @@ func (oss *Source) syncServers(nbi *inventory.NetboxInventory) error {
 			return fmt.Errorf("error adding vm %s: %s", server.Name, err)
 		}
 
-		// Sync Volume/Disks
 		err = oss.syncVMVolumes(nbi, nbVM, &server)
 		if err != nil {
 			oss.Logger.Errorf(oss.Ctx, "Error syncing volumes for VM %s: %v", nbVM.Name, err)
 		}
 
-		// Sync Interfaces and IPs
 		err = oss.syncVMInterfaces(nbi, nbVM, &server)
 		if err != nil {
 			oss.Logger.Errorf(oss.Ctx, "Error syncing interfaces for VM %s: %v", nbVM.Name, err)
@@ -162,7 +154,6 @@ func (oss *Source) findImageNameByID(imageID string) string {
 }
 
 func (oss *Source) getPlatformName(server *Server) string {
-	// Define a list of functions to try for getting platform name
 	platformGetters := []func(*Server) string{
 		oss.getPlatformFromImageMetadata,
 		oss.getPlatformFromImageMap,
@@ -274,7 +265,6 @@ func (oss *Source) getPlatformFromOSDistro(server *Server) string {
 }
 
 func (oss *Source) cleanPlatformName(name string) string {
-	// e.g. almalinux9 -> Almalinux 9
 	re := regexp.MustCompile(`([a-zA-Z]+)(\d+)`)
 	matches := re.FindStringSubmatch(name)
 	if len(matches) == RegexMatchGroups {
@@ -297,7 +287,7 @@ func (oss *Source) syncVMVolumes(
 					},
 					VM:   nbVM,
 					Name: vol.Name,
-					Size: vol.Size * GBToMBConversion, // GB to MB
+					Size: vol.Size * GBToMBConversion,
 				})
 				if err != nil {
 					return err
@@ -333,7 +323,6 @@ func (oss *Source) syncVMInterfaces(
 			return err
 		}
 
-		// Handle list of addresses
 		addrList, ok := addrs.([]interface{})
 		if !ok {
 			continue
@@ -352,18 +341,13 @@ func (oss *Source) syncVMInterfaces(
 				continue
 			}
 
-			// TODO: OpenStack API exposes subnet and prefix info available on the Network endpoint.
-			// Currently, this is a known limitation where we hardcode /32 for IPv4 and /64 for IPv6.
-			prefix := "32"
-			if int(version) == IPv6Version {
-				prefix = "64"
-			}
+			address := oss.resolveIPAddressWithMask(netName, ipStr, int(version))
 
 			nbIP, err := nbi.AddIPAddress(oss.Ctx, &objects.IPAddress{
 				NetboxObject: objects.NetboxObject{
 					Tags: oss.GetSourceTags(),
 				},
-				Address:            fmt.Sprintf("%s/%s", ipStr, prefix),
+				Address:            address,
 				AssignedObjectType: constants.ContentTypeVirtualizationVMInterface,
 				AssignedObjectID:   vmi.ID,
 				Status:             &objects.IPAddressStatusActive,
@@ -373,7 +357,6 @@ func (oss *Source) syncVMInterfaces(
 				continue
 			}
 
-			// Set primary if not already set
 			if int(version) == 4 && primaryIPv4 == nil {
 				primaryIPv4 = nbIP
 			} else if int(version) == 6 && primaryIPv6 == nil {
@@ -382,7 +365,6 @@ func (oss *Source) syncVMInterfaces(
 		}
 	}
 
-	// Update VM with primary IPs if found
 	if primaryIPv4 != nil || primaryIPv6 != nil {
 		err := common.SetPrimaryIPAddressForObject(oss.Ctx, nbi, nbVM, primaryIPv4, primaryIPv6)
 		if err != nil {
@@ -391,4 +373,58 @@ func (oss *Source) syncVMInterfaces(
 	}
 
 	return nil
+}
+
+func (oss *Source) resolveIPAddressWithMask(netName, ipStr string, version int) string {
+	addr, err := netip.ParseAddr(ipStr)
+	if err == nil {
+		networkIDs := make(map[string]bool)
+		subnetIDs := make(map[string]bool)
+		for _, network := range oss.Networks {
+			if network.Name == netName {
+				networkIDs[network.ID] = true
+				for _, subnetID := range network.Subnets {
+					subnetIDs[subnetID] = true
+				}
+			}
+		}
+
+		if len(networkIDs) > 0 || len(subnetIDs) > 0 {
+			if maskBits, ok := matchBestSubnetMask(addr, oss.Subnets, func(s subnets.Subnet) bool {
+				return subnetIDs[s.ID] || networkIDs[s.NetworkID]
+			}); ok {
+				return fmt.Sprintf("%s/%d", ipStr, maskBits)
+			}
+		}
+		if maskBits, ok := matchBestSubnetMask(addr, oss.Subnets, nil); ok {
+			return fmt.Sprintf("%s/%d", ipStr, maskBits)
+		}
+	}
+
+	hostMask := constants.MaxIPv4MaskBits
+	if version == IPv6Version || (err == nil && addr.Is6()) {
+		hostMask = constants.MaxIPv6MaskBits
+	}
+	return fmt.Sprintf("%s/%d", ipStr, hostMask)
+}
+
+func matchBestSubnetMask(
+	addr netip.Addr,
+	candidates []subnets.Subnet,
+	filter func(subnets.Subnet) bool,
+) (int, bool) {
+	bestBits := -1
+	for _, s := range candidates {
+		if filter != nil && !filter(s) {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(s.CIDR)
+		if err != nil {
+			continue
+		}
+		if prefix.Contains(addr) && prefix.Bits() > bestBits {
+			bestBits = prefix.Bits()
+		}
+	}
+	return bestBits, bestBits >= 0
 }

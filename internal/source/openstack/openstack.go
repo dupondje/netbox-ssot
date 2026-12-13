@@ -19,6 +19,7 @@ import (
 	"github.com/gophercloud/gophercloud/v2/openstack/compute/v2/servers"
 	"github.com/gophercloud/gophercloud/v2/openstack/image/v2/images"
 	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/networks"
+	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/subnets"
 )
 
 type Server struct {
@@ -37,21 +38,19 @@ type Server struct {
 type Source struct {
 	common.Config
 
-	// OpenStack API data
 	Servers  []Server
 	Flavors  []flavors.Flavor
 	Networks []networks.Network
+	Subnets  []subnets.Subnet
 	Volumes  []volumes.Volume
 	Images   []images.Image
 
-	// Gophercloud clients
 	ComputeClient      *gophercloud.ServiceClient
 	NetworkClient      *gophercloud.ServiceClient
 	BlockStorageClient *gophercloud.ServiceClient
 	ImageClient        *gophercloud.ServiceClient
 }
 
-// domainConfig holds resolved domain configuration for OpenStack authentication.
 type domainConfig struct {
 	domainName        string
 	domainID          string
@@ -59,17 +58,10 @@ type domainConfig struct {
 	projectDomainID   string
 }
 
-// resolveDomainConfig resolves domain configuration with proper fallbacks and precedence.
-// It handles:
-// - id| prefix in domainName
-// - Default domain fallback
-// - ID precedence over Name
-// - ProjectDomain* fallback to Domain*.
 func resolveDomainConfig(cfg *parser.SourceConfig) domainConfig {
 	domainName := cfg.DomainName
 	domainID := cfg.DomainID
 
-	// Handle id| prefix in domainName (same as MH WHMCS module), but only when domainID is not explicitly set
 	if strings.HasPrefix(domainName, "id|") && domainID == "" {
 		domainID = strings.TrimPrefix(domainName, "id|")
 		domainName = ""
@@ -79,7 +71,6 @@ func resolveDomainConfig(cfg *parser.SourceConfig) domainConfig {
 		domainName = "Default"
 	}
 
-	// Enforce ID precedence: if ID is set, clear Name to avoid ambiguity
 	if domainID != "" {
 		domainName = ""
 	}
@@ -90,10 +81,8 @@ func resolveDomainConfig(cfg *parser.SourceConfig) domainConfig {
 	}
 	projectDomainID := cfg.ProjectDomainID
 	if projectDomainID == "" && cfg.ProjectDomainName == "" {
-		// Only inherit domainID when neither project domain field is explicitly set
 		projectDomainID = domainID
 	} else if projectDomainID != "" {
-		// Enforce ID precedence: if ID is set, clear Name to avoid ambiguity
 		projectDomainName = ""
 	}
 
@@ -116,7 +105,6 @@ func (oss *Source) Init() error {
 		projectID = oss.SourceConfig.TenantID
 	}
 
-	// Resolve domain configuration
 	domains := resolveDomainConfig(oss.SourceConfig)
 
 	opts := gophercloud.AuthOptions{
@@ -128,15 +116,12 @@ func (oss *Source) Init() error {
 		AllowReauth:      true,
 	}
 
-	// Explicitly set scope if project details are available
 	switch {
 	case projectID != "":
-		// ProjectID must be supplied alone in a Scope for Gophercloud v2
 		opts.Scope = &gophercloud.AuthScope{
 			ProjectID: projectID,
 		}
 	case projectName != "":
-		// ProjectName requires domain info for disambiguation
 		opts.Scope = &gophercloud.AuthScope{
 			ProjectName: projectName,
 			DomainName:  domains.projectDomainName,
@@ -170,7 +155,6 @@ func (oss *Source) Init() error {
 		domains.projectDomainID,
 	)
 
-	// Setup custom HTTP client to respect validateCert
 	tlsConfig := &tls.Config{
 		InsecureSkipVerify: !oss.SourceConfig.ValidateCert,
 	}
@@ -229,6 +213,7 @@ func (oss *Source) Init() error {
 		oss.initServers,
 		oss.initFlavors,
 		oss.initNetworks,
+		oss.initSubnets,
 		oss.initVolumes,
 		oss.initImages,
 	}

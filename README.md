@@ -25,6 +25,7 @@ Currently, the supported external data sources types are:
 - [`fmc`](https://www.cisco.com/site/us/en/products/security/firewalls/firewall-management-center/index.html)
 - [`ios-xe`](https://www.cisco.com/c/en/us/products/ios-nx-os-software/ios-xe/index.html)
   - All devices with ios-xe supporting netconf
+  - Devices that only offer `ssh-rsa` need a mounted `/home/netbox/.ssh/config` with a per-host `HostKeyAlgorithms +ssh-rsa` block ([ADR 7](docs/adr/0007-legacy-ssh-for-ios-xe.md))
 - [`f5`](https://www.f5.com/products/big-ip)
   - F5 BIG-IP LTM virtual servers (VIPs) via iControl REST API
 - [`hetznercloud`](https://www.hetzner.com/cloud/)
@@ -120,6 +121,9 @@ Example configuration can be found [here](#example-config).
 | `netbox.caFile`                 | Path to a self signed certificate for netbox.                                                                                                                                                                                                                                                                                                     | string   | Valid path      | ""            | No       |
 
 ### Source
+
+> [!NOTE]
+> Relations (e.g. `hostSiteRelations`, `clusterSiteRelations`, ...) are **evaluated in declaration order** and the first matching relation wins. Always list specific patterns **before** catch-all patterns (e.g. `.*`).
 
 | Parameter                                | Description                                                                                                              | Source Type                | Type     | Possible values                          | Default    | Required |
 |------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|----------------------------| -------- | ---------------------------------------- |------------| -------- |

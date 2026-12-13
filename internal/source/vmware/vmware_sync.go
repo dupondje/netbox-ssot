@@ -45,8 +45,6 @@ func (vc *VmwareSource) syncTags(nbi *inventory.NetboxInventory) error {
 
 func (vc *VmwareSource) syncNetworks(nbi *inventory.NetboxInventory) error {
 	for dvpgID, dvpg := range vc.Networks.DistributedVirtualPortgroups {
-		// TODO: currently we are syncing only vlans
-		// Get vlanGroup from relations
 		vlanSite, err := common.MatchVlanToSite(
 			vc.Ctx,
 			nbi,
@@ -68,7 +66,6 @@ func (vc *VmwareSource) syncNetworks(nbi *inventory.NetboxInventory) error {
 		if err != nil {
 			return fmt.Errorf("match vlan to group: %s", err)
 		}
-		// Get tenant from relations
 		vlanTenant, err := common.MatchVlanToTenant(
 			vc.Ctx,
 			nbi,
@@ -110,7 +107,8 @@ func (vc *VmwareSource) syncNetworks(nbi *inventory.NetboxInventory) error {
 func (vc *VmwareSource) syncDatacenters(nbi *inventory.NetboxInventory) error {
 	for dcID, dc := range vc.DataCenters {
 		netboxClusterGroupName := dc.Name
-		if mappedClusterGroupName, ok := vc.SourceConfig.DatacenterClusterGroupRelations[netboxClusterGroupName]; ok {
+		mappedClusterGroupName, ok := vc.SourceConfig.DatacenterClusterGroupRelations.GetValue(netboxClusterGroupName)
+		if ok {
 			netboxClusterGroupName = mappedClusterGroupName
 			vc.Logger.Debugf(
 				vc.Ctx,
@@ -147,7 +145,6 @@ func (vc *VmwareSource) syncClusters(nbi *inventory.NetboxInventory) error {
 	if err != nil {
 		return fmt.Errorf("failed to add vmware ClusterType: %v", err)
 	}
-	// Then sync vmware Clusters as NetBoxClusters
 	for clusterID, cluster := range vc.Clusters {
 		clusterName := cluster.Name
 		clusterTags := vc.Object2NBTags[clusterID]
@@ -155,7 +152,7 @@ func (vc *VmwareSource) syncClusters(nbi *inventory.NetboxInventory) error {
 		var clusterGroup *objects.ClusterGroup
 		datacenterID := vc.Cluster2Datacenter[clusterID]
 		clusterGroupName := vc.DataCenters[datacenterID].Name
-		if mappedName, ok := vc.SourceConfig.DatacenterClusterGroupRelations[clusterGroupName]; ok {
+		if mappedName, ok := vc.SourceConfig.DatacenterClusterGroupRelations.GetValue(clusterGroupName); ok {
 			clusterGroupName = mappedName
 		}
 		clusterGroup, _ = nbi.GetClusterGroup(clusterGroupName)
@@ -213,8 +210,6 @@ func (vc *VmwareSource) syncClusters(nbi *inventory.NetboxInventory) error {
 	return nil
 }
 
-// Host in vmware is a represented as device in netbox with a
-// custom role Server.
 func (vc *VmwareSource) syncHosts(nbi *inventory.NetboxInventory) error {
 	for hostID, host := range vc.Hosts {
 		var err error
@@ -242,7 +237,6 @@ func (vc *VmwareSource) syncHosts(nbi *inventory.NetboxInventory) error {
 
 		hostCluster, _ := nbi.GetCluster(vc.Clusters[vc.Host2Cluster[hostID]].Name)
 		if hostCluster == nil {
-			// Create a hypothetical cluster https://github.com/bl4ko/netbox-ssot/issues/141
 			hostCluster, err = vc.createHypotheticalCluster(nbi, hostName, hostSite, hostTenant)
 			if err != nil {
 				return fmt.Errorf("add hypothetical cluster: %s", err)
@@ -251,13 +245,11 @@ func (vc *VmwareSource) syncHosts(nbi *inventory.NetboxInventory) error {
 
 		hostTags := vc.Object2NBTags[hostID]
 
-		// Extract host hardware info
 		var hostUUID, hostModel, hostManufacturerName string
 		if host.Summary.Hardware != nil {
 			hostUUID = host.Summary.Hardware.Uuid
 			hostModel = host.Summary.Hardware.Model
 			hostManufacturerName = host.Summary.Hardware.Vendor
-			// Serialize manufacturer names so they match device type library
 			if hostManufacturerName != "" {
 				hostManufacturerName = utils.SerializeManufacturerName(hostManufacturerName)
 			}
@@ -270,7 +262,6 @@ func (vc *VmwareSource) syncHosts(nbi *inventory.NetboxInventory) error {
 			hostManufacturerName = constants.DefaultManufacturer
 		}
 
-		// Enrich data from device type library if possible
 		var deviceSlug string
 		deviceData, hasDeviceData := devices.DeviceTypesMap[hostManufacturerName][hostModel]
 		if hasDeviceData {
@@ -292,7 +283,6 @@ func (vc *VmwareSource) syncHosts(nbi *inventory.NetboxInventory) error {
 			)
 		}
 
-		// Create device type
 		deviceTypeStruct := &objects.DeviceType{
 			Manufacturer: hostManufacturer,
 			Model:        hostModel,
@@ -307,7 +297,6 @@ func (vc *VmwareSource) syncHosts(nbi *inventory.NetboxInventory) error {
 			)
 		}
 
-		// Find serial number from host summary.hardware.OtherIdentifyingInfo (vmware specific logic)
 		var hostSerialNumber string
 		serialInfoTypes := map[string]bool{
 			"EnclosureSerialNumberTag": true,
@@ -317,7 +306,7 @@ func (vc *VmwareSource) syncHosts(nbi *inventory.NetboxInventory) error {
 		var assetTag string
 		for _, info := range host.Summary.Hardware.OtherIdentifyingInfo {
 			infoType := info.IdentifierType.GetElementDescription().Key
-			infoValue := strings.Trim(info.IdentifierValue, " ") // remove blank spaces from value
+			infoValue := strings.Trim(info.IdentifierValue, " ")
 			if infoType == "AssetTag" {
 				if infoValue == "No Asset Tag" {
 					infoValue = ""
@@ -354,8 +343,6 @@ func (vc *VmwareSource) syncHosts(nbi *inventory.NetboxInventory) error {
 			)
 		}
 
-		// Match host to a role. First test if user provided relations, if not
-		// use default server role.
 		var hostRole *objects.DeviceRole
 		if len(vc.SourceConfig.HostRoleRelations) > 0 {
 			hostRole, err = common.MatchHostToRole(
@@ -403,7 +390,6 @@ func (vc *VmwareSource) syncHosts(nbi *inventory.NetboxInventory) error {
 			return fmt.Errorf("failed to add vmware host %+v with error: %v", hostStruct, err)
 		}
 
-		// We also need to sync nics separately, because nic is a separate object in netbox
 		err = vc.syncHostNics(nbi, host, nbHost, deviceData)
 		if err != nil {
 			return fmt.Errorf("failed to sync vmware host %s nics with error: %v", host.Name, err)
@@ -418,24 +404,19 @@ func (vc *VmwareSource) syncHostNics(
 	nbHost *objects.Device,
 	deviceData *devices.DeviceData,
 ) error {
-	// Variable for storeing all ipAddresses from all host interfaces,
-	// we use them to determine the primary ip of the host.
 	hostIPv4Addresses := []*objects.IPAddress{}
 	hostIPv6Addresses := []*objects.IPAddress{}
 
-	// Sync host's physical interfaces
 	err := vc.syncHostPhysicalNics(nbi, vcHost, nbHost, deviceData)
 	if err != nil {
 		return fmt.Errorf("physical interfaces sync: %s", err)
 	}
 
-	// Sync host's virtual interfaces
 	err = vc.syncHostVirtualNics(nbi, vcHost, nbHost, hostIPv4Addresses, hostIPv6Addresses)
 	if err != nil {
 		return fmt.Errorf("virtual interfaces sync: %s", err)
 	}
 
-	// Set host's private ip address from collected ips
 	err = vc.setHostPrimaryIPAddress(nbi, nbHost, hostIPv4Addresses, hostIPv6Addresses)
 	if err != nil {
 		return fmt.Errorf("adding host primary ip addresses: %s", err)
@@ -450,16 +431,13 @@ func (vc *VmwareSource) syncHostPhysicalNics(
 	nbHost *objects.Device,
 	deviceData *devices.DeviceData,
 ) error {
-	// Collect data over all physical interfaces
 	if vcHost.Config != nil && vcHost.Config.Network != nil && vcHost.Config.Network.Pnic != nil {
 		for _, pnic := range vcHost.Config.Network.Pnic {
-			// Fetch host pnic data
 			hostPnic, macAddress, err := vc.collectHostPhysicalNicData(nbi, nbHost, pnic, deviceData)
 			if err != nil {
 				return err
 			}
 
-			// Filter host pnic
 			if utils.FilterInterfaceName(hostPnic.Name, vc.SourceConfig.InterfaceFilter) {
 				vc.Logger.Debugf(
 					vc.Ctx,
@@ -470,13 +448,11 @@ func (vc *VmwareSource) syncHostPhysicalNics(
 				continue
 			}
 
-			// After collecting all of the data add interface to nbi
 			nbHostPnic, err := nbi.AddInterface(vc.Ctx, hostPnic)
 			if err != nil {
 				return fmt.Errorf("failed adding physical interface %+v: %s", hostPnic, err)
 			}
 
-			// Create MAC address
 			if macAddress != "" {
 				nbMACAddress, err := common.CreateMACAddressForObjectType(
 					vc.Ctx,
@@ -496,7 +472,6 @@ func (vc *VmwareSource) syncHostPhysicalNics(
 	return nil
 }
 
-//
 //nolint:gocyclo
 func (vc *VmwareSource) collectHostPhysicalNicData(
 	nbi *inventory.NetboxInventory,
@@ -528,7 +503,6 @@ func (vc *VmwareSource) collectHostPhysicalNicData(
 	pnicDescription += " pNIC"
 	var pnicMtu int
 	var pnicMode *objects.InterfaceMode
-	// Check virtual switches for data
 	for vswitch, vswitchData := range vc.Networks.HostVirtualSwitches[nbHost.Name] {
 		if slices.Contains(vswitchData.pnics, pnic.Key) {
 			pnicDescription = fmt.Sprintf("%s (%s)", pnicDescription, vswitch)
@@ -536,7 +510,6 @@ func (vc *VmwareSource) collectHostPhysicalNicData(
 		}
 	}
 
-	// Check proxy switches for data
 	for _, pswitchData := range vc.Networks.HostProxySwitches[nbHost.Name] {
 		if slices.Contains(pswitchData.pnics, pnic.Key) {
 			pnicDescription = fmt.Sprintf("%s (%s)", pnicDescription, pswitchData.name)
@@ -545,15 +518,13 @@ func (vc *VmwareSource) collectHostPhysicalNicData(
 		}
 	}
 
-	// Check vlans on this pnic
-	vlanIDMap := map[int]*objects.Vlan{} // set of vlans
+	vlanIDMap := map[int]*objects.Vlan{}
 	for portgroupName, portgroupData := range vc.Networks.HostPortgroups[nbHost.Name] {
 		if slices.Contains(portgroupData.nics, pnicName) {
 			if portgroupData.vlanID == 0 || portgroupData.vlanID > 4094 {
 				vlanIDMap[portgroupData.vlanID] = &objects.Vlan{Vid: portgroupData.vlanID}
 				continue
 			}
-			// Check if vlan with this vid already exists, else create it
 			if vlanName, ok := vc.Networks.Vid2Name[portgroupData.vlanID]; ok {
 				vlanSite, err := common.MatchVlanToSite(
 					vc.Ctx,
@@ -628,8 +599,7 @@ func (vc *VmwareSource) collectHostPhysicalNicData(
 		}
 	}
 
-	// Determine interface mode for non VM traffic NIC, from vlans data
-	var taggedVlanList []*objects.Vlan // when mode="tagged"
+	var taggedVlanList []*objects.Vlan
 	if len(vlanIDMap) > 0 {
 		switch {
 		case len(vlanIDMap) == 1 && vlanIDMap[0] != nil:
@@ -682,16 +652,13 @@ func (vc *VmwareSource) syncHostVirtualNics(
 	hostIPv4Addresses []*objects.IPAddress,
 	hostIPv6Addresses []*objects.IPAddress,
 ) error {
-	// Collect data over all virtual interfaces
 	if vcHost.Config != nil && vcHost.Config.Network != nil && vcHost.Config.Network.Vnic != nil {
 		for _, vnic := range vcHost.Config.Network.Vnic {
-			// Fetch host vnic data
 			hostVnic, macAddress, err := vc.collectHostVirtualNicData(nbi, nbHost, vcHost, vnic)
 			if err != nil {
 				return err
 			}
 
-			// Filter host vnic
 			if utils.FilterInterfaceName(hostVnic.Name, vc.SourceConfig.InterfaceFilter) {
 				vc.Logger.Debugf(
 					vc.Ctx,
@@ -702,13 +669,11 @@ func (vc *VmwareSource) syncHostVirtualNics(
 				continue
 			}
 
-			// After collecting all of the data add interface to nbi
 			nbHostVnic, err := nbi.AddInterface(vc.Ctx, hostVnic)
 			if err != nil {
 				return fmt.Errorf("failed adding virtual interface %+v: %s", hostVnic, err)
 			}
 
-			// Create MAC address
 			if macAddress != "" {
 				nbMACAddress, err := common.CreateMACAddressForObjectType(
 					vc.Ctx,
@@ -723,12 +688,10 @@ func (vc *VmwareSource) syncHostVirtualNics(
 					return fmt.Errorf("set primary mac for interface %+v: %s", nbHostVnic, err)
 				}
 			}
-			// Get IPv4 address for this vnic
 			ipv4Address := vnic.Spec.Ip.IpAddress
 			if ipv4Address == "" {
 				continue
 			}
-			// VRF
 			ipVRF, err := common.MatchIPToVRF(vc.Ctx, nbi, ipv4Address, vc.SourceConfig.IPVrfRelations)
 			if err != nil {
 				vc.Logger.Warningf(vc.Ctx, "match ip to vrf for %s: %s", ipv4Address, err)
@@ -751,7 +714,7 @@ func (vc *VmwareSource) syncHostVirtualNics(
 						},
 					},
 					Address:            fmt.Sprintf("%s/%d", ipv4Address, ipv4MaskBits),
-					Status:             &objects.IPAddressStatusActive, // TODO
+					Status:             vmwareHostIPv4Status(vnic.Spec.Ip),
 					DNSName:            ipv4DNS,
 					Tenant:             nbHost.Tenant,
 					AssignedObjectType: constants.ContentTypeDcimInterface,
@@ -778,7 +741,6 @@ func (vc *VmwareSource) syncHostVirtualNics(
 				}
 			}
 
-			// Get IPv6 address for this vnic
 			if vnic.Spec.Ip.IpV6Config != nil {
 				for _, ipv6Entry := range vnic.Spec.Ip.IpV6Config.IpV6Address {
 					ipv6Address := ipv6Entry.IpAddress
@@ -796,7 +758,7 @@ func (vc *VmwareSource) syncHostVirtualNics(
 								},
 							},
 							Address:            fmt.Sprintf("%s/%d", ipv6Address, ipv6Mask),
-							Status:             &objects.IPAddressStatusActive, // TODO
+							Status:             vmwareHostIPv6Status(ipv6Entry),
 							Tenant:             nbHost.Tenant,
 							AssignedObjectType: constants.ContentTypeDcimInterface,
 							AssignedObjectID:   nbHostVnic.ID,
@@ -863,7 +825,6 @@ func (vc *VmwareSource) collectHostVirtualNicData(
 	var vnicMode *objects.InterfaceMode
 	var vlanDescription, vnicDescription string
 
-	// Get data from local portgroup, or distributed portgroup
 	if vnicPortgroupDataOk {
 		vnicPortgroupVlanID = vnicPortgroupData.vlanID
 		vnicSwitch := vnicPortgroupData.vswitch
@@ -924,11 +885,6 @@ func (vc *VmwareSource) collectHostVirtualNicData(
 		}
 		vnicUntaggedVlan, _ = nbi.GetVlan(vnicUntaggedVlanGroup.ID, vnicPortgroupVlanID)
 		vnicMode = &objects.InterfaceModeAccess
-		// vnicUntaggedVlan = &objects.Vlan{
-		// 	Name:   fmt.Sprintf("ESXi %s (ID: %d) (%s)", vnic.Portgroup, vnicPortgroupVlanId, nbHost.Site.Name),
-		// 	Vid:    vnicPortgroupVlanId,
-		// 	Tenant: nbHost.Tenant,
-		// }
 	} else if vnicDvPortgroupData != nil {
 		for _, vnicDvPortgroupDataVlanID := range vnicDvPortgroupVlanIDs {
 			if vnicMode != &objects.InterfaceModeTagged {
@@ -962,11 +918,6 @@ func (vc *VmwareSource) collectHostVirtualNicData(
 			if taggedVlanExists {
 				vnicTaggedVlans = append(vnicTaggedVlans, taggedVlan)
 			}
-			// vnicTaggedVlans = append(vnicTaggedVlans, &objects.Vlan{
-			// 	Name:   fmt.Sprintf("%s-%d", vnicDvPortgroupData.Name, vnicDvPortgroupDataVlanId),
-			// 	Vid:    vnicDvPortgroupDataVlanId,
-			// 	Tenant: nbHost.Tenant,
-			// })
 		}
 	}
 	return &objects.Interface{
@@ -985,24 +936,19 @@ func (vc *VmwareSource) collectHostVirtualNicData(
 	}, strings.ToUpper(vnic.Spec.Mac), nil
 }
 
-// syncVMs syncs VMs from the source to Netbox.
 func (vc *VmwareSource) syncVMs(nbi *inventory.NetboxInventory) error {
-	const maxGoroutines = 50 // Maximum number of goroutines to run concurrently
-	// Use a guard channel as semaphore to limit the number of goroutines
+	const maxGoroutines = 50
 	guard := make(chan struct{}, maxGoroutines)
-	// Use errChan to collect errors from goroutines
 	errChan := make(chan error, len(vc.Vms))
-	// Use a WaitGroup to wait for all goroutines to complete
 	var wg sync.WaitGroup
 
-	// Iterate over each VM and start a goroutine to sync it
 	for vmKey, vm := range vc.Vms {
-		guard <- struct{}{} // Block if max goroutines are running
+		guard <- struct{}{}
 		wg.Add(1)
 
 		go func(vmKey string, vm mo.VirtualMachine) {
 			defer wg.Done()
-			defer func() { <-guard }() // Release one spot in the semaphore
+			defer func() { <-guard }()
 
 			err := vc.syncVM(nbi, vmKey, vm)
 			if err != nil {
@@ -1011,11 +957,9 @@ func (vc *VmwareSource) syncVMs(nbi *inventory.NetboxInventory) error {
 		}(vmKey, vm)
 	}
 
-	// Wait for all goroutines to complete
 	wg.Wait()
 	close(errChan)
 
-	// Collect any errors
 	for err := range errChan {
 		if err != nil {
 			return err
@@ -1025,8 +969,6 @@ func (vc *VmwareSource) syncVMs(nbi *inventory.NetboxInventory) error {
 	return nil
 }
 
-// syncVM synces VM from the source to Netbox.
-//
 //nolint:gocyclo
 func (vc *VmwareSource) syncVM(
 	nbi *inventory.NetboxInventory,
@@ -1047,7 +989,6 @@ func (vc *VmwareSource) syncVM(
 	}
 	vmHostName := vc.Hosts[hostKey].Name
 
-	// Map to a vm role
 	var vmRole *objects.DeviceRole
 	var err error
 	if len(vc.SourceConfig.VMRoleRelations) > 0 {
@@ -1070,13 +1011,11 @@ func (vc *VmwareSource) syncVM(
 		}
 	}
 
-	// Tenant is received from VmTenantRelations
 	vmTenant, err := common.MatchVMToTenant(vc.Ctx, nbi, vmName, vc.SourceConfig.VMTenantRelations)
 	if err != nil {
 		return fmt.Errorf("vm's Tenant: %s", err)
 	}
 
-	// Site is the same as the Host
 	vmSite, err := common.MatchHostToSite(
 		vc.Ctx,
 		nbi,
@@ -1091,24 +1030,19 @@ func (vc *VmwareSource) syncVM(
 		return fmt.Errorf("host device %q not found in site %d, skipping VM", vmHostName, vmSite.ID)
 	}
 
-	// Cluster of the vm is same as the host
 	vmCluster := vmHost.Cluster
 
-	// VM status
 	vmStatus := &objects.VMStatusOffline
 	if vm.Runtime.PowerState == types.VirtualMachinePowerStatePoweredOn {
 		vmStatus = &objects.VMStatusActive
 	}
 
-	// vmVCPUs and vmMemory
 	var vmVCPUs, vmMemoryMB int32
 	if vm.Config != nil {
 		vmVCPUs = vm.Config.Hardware.NumCPU
 		vmMemoryMB = vm.Config.Hardware.MemoryMB
 	}
 
-	// DisksSize
-	// vmTotalDiskSizeMiB := int64(0)
 	vmDisks := make([]*objects.VirtualDisk, 0)
 	for _, hwDevice := range vm.Config.Hardware.Device {
 		if disk, ok := hwDevice.(*types.VirtualDisk); ok {
@@ -1122,11 +1056,9 @@ func (vc *VmwareSource) syncVM(
 				Name: vmDiskName,
 				Size: int(vmDiskSizeMiB),
 			})
-			// vmTotalDiskSizeMiB += vmDiskSizeMiB
 		}
 	}
 
-	// Determine guest OS using fallback mechanisms
 	var platformName string
 	switch {
 	case vm.Summary.Guest != nil && vm.Summary.Guest.GuestFullName != "":
@@ -1150,7 +1082,6 @@ func (vc *VmwareSource) syncVM(
 		)
 	}
 
-	// Extract additional info from CustomFields
 	var vmOwners []string
 	var vmOwnerEmails []string
 	var vmDescription string
@@ -1160,7 +1091,7 @@ func (vc *VmwareSource) syncVM(
 			if field, ok := field.(*types.CustomFieldStringValue); ok {
 				fieldName := vc.CustomFieldID2Name[field.Key]
 
-				if mappedField, ok := vc.SourceConfig.CustomFieldMappings[fieldName]; ok {
+				if mappedField, ok := vc.SourceConfig.CustomFieldMappings.GetValue(fieldName); ok {
 					switch mappedField {
 					case "owner":
 						vmOwners = utils.SerializeOwners(strings.Split(field.Value, ","))
@@ -1191,8 +1122,6 @@ func (vc *VmwareSource) syncVM(
 	}
 	vmCustomFields[constants.CustomFieldSourceName] = vc.SourceConfig.Name
 
-	// netbox description has constraint <= len(200 characters)
-	// In this case we make a comment
 	var vmComments string
 	if len(vmDescription) >= objects.MaxDescriptionLength {
 		vmDescription = "See comments."
@@ -1214,7 +1143,6 @@ func (vc *VmwareSource) syncVM(
 		Platform: vmPlatform,
 		VCPUs:    float32(vmVCPUs),
 		Memory:   int(vmMemoryMB),
-		// Disk:     int(vmTotalDiskSizeMiB),
 		Comments: vmComments,
 		Role:     vmRole,
 	}
@@ -1223,20 +1151,17 @@ func (vc *VmwareSource) syncVM(
 		return fmt.Errorf("failed to sync vmware VM %s: %v", vmName, err)
 	}
 
-	// For non template VMS also sync contacts and their network interfaces
 	if !isTemplate {
 		err = vc.addVMContact(nbi, newVM, vmOwners, vmOwnerEmails)
 		if err != nil {
 			return fmt.Errorf("adding %s's contact: %s", newVM, err)
 		}
 
-		// Sync vm interfaces
 		err = vc.syncVMInterfaces(nbi, vm, newVM)
 		if err != nil {
 			return fmt.Errorf("failed to sync vmware %s's interfaces: %v", newVM, err)
 		}
 
-		// Sync vm disks
 		if !vc.SourceConfig.IgnoreVMDisks {
 			err := vc.syncVMDisks(nbi, newVM, vmDisks)
 			if err != nil {
@@ -1247,7 +1172,6 @@ func (vc *VmwareSource) syncVM(
 	return nil
 }
 
-// syncVMDisks syncs VM's disks to Netbox.
 func (vc *VmwareSource) syncVMDisks(
 	nbi *inventory.NetboxInventory,
 	vm *objects.VM,
@@ -1263,19 +1187,16 @@ func (vc *VmwareSource) syncVMDisks(
 	return nil
 }
 
-// Syncs VM's interfaces to Netbox.
 func (vc *VmwareSource) syncVMInterfaces(
 	nbi *inventory.NetboxInventory,
 	vmwareVM mo.VirtualMachine,
 	netboxVM *objects.VM,
 ) error {
-	// Data to determine the primary IP address of the vm
 	var vmDefaultGatewayIpv4 string
 	var vmDefaultGatewayIpv6 string
 	vmIPv4Addresses := make([]*objects.IPAddress, 0)
 	vmIPv6Addresses := make([]*objects.IPAddress, 0)
 
-	// From vm's routing determine the default interface
 	if len(vmwareVM.Guest.IpStack) > 0 {
 		for _, route := range vmwareVM.Guest.IpStack[0].IpRouteConfig.IpRoute {
 			if route.PrefixLength == 0 {
@@ -1288,7 +1209,6 @@ func (vc *VmwareSource) syncVMInterfaces(
 					continue
 				}
 
-				// Get version from ipAddress (v4 or v6)
 				ipVersion := utils.GetIPVersion(ipAddress)
 				switch ipVersion {
 				case constants.IPv4:
@@ -1301,81 +1221,59 @@ func (vc *VmwareSource) syncVMInterfaces(
 	}
 
 	for _, vmDevice := range vmwareVM.Config.Hardware.Device {
-		// TODO: Refactor this to avoid hardcoded typecasting. Ensure all types
-		// that compose VirtualEthernetCard are properly handled.
-		var vmEthernetCard *types.VirtualEthernetCard
-		switch v := vmDevice.(type) {
-		case *types.VirtualPCNet32:
-			vmEthernetCard = &v.VirtualEthernetCard
-		case *types.VirtualVmxnet3:
-			vmEthernetCard = &v.VirtualEthernetCard
-		case *types.VirtualVmxnet2:
-			vmEthernetCard = &v.VirtualEthernetCard
-		case *types.VirtualVmxnet:
-			vmEthernetCard = &v.VirtualEthernetCard
-		case *types.VirtualE1000e:
-			vmEthernetCard = &v.VirtualEthernetCard
-		case *types.VirtualE1000:
-			vmEthernetCard = &v.VirtualEthernetCard
-		case *types.VirtualSriovEthernetCard:
-			vmEthernetCard = &v.VirtualEthernetCard
-		case *types.VirtualEthernetCard:
-			vmEthernetCard = v
-		default:
+		vmEthernetCard := extractVirtualEthernetCard(vmDevice)
+		if vmEthernetCard == nil {
 			continue
 		}
 
-		if vmEthernetCard != nil {
-			nicIPv4Addresses, nicIPv6Addresses, collectedVMIface, macAddress, err := vc.collectVMInterfaceData(
-				nbi,
-				netboxVM,
-				vmwareVM,
-				vmEthernetCard,
-			)
-			if err != nil {
-				return err
-			}
-
-			// Apply filter to VMIface name
-			if utils.FilterInterfaceName(collectedVMIface.Name, vc.SourceConfig.InterfaceFilter) {
-				vc.Logger.Debugf(
-					vc.Ctx,
-					"interface %s is filtered out with interfaceFilter %s",
-					collectedVMIface.Name,
-					vc.SourceConfig.InterfaceFilter,
-				)
-				continue
-			}
-
-			nbVMInterface, err := nbi.AddVMInterface(vc.Ctx, collectedVMIface)
-			if err != nil {
-				return fmt.Errorf("adding VmInterface %+v: %s", collectedVMIface, err)
-			}
-			if macAddress != "" {
-				nbMACAddress, err := common.CreateMACAddressForObjectType(
-					vc.Ctx,
-					nbi,
-					macAddress,
-					nbVMInterface,
-				)
-				if err != nil {
-					return fmt.Errorf("creating MAC address for %+v: %s", collectedVMIface, err)
-				}
-				if err = common.SetPrimaryMACForInterface(vc.Ctx, nbi, nbVMInterface, nbMACAddress); err != nil {
-					return fmt.Errorf("setting primary MAC for %+v: %s", collectedVMIface, err)
-				}
-			}
-
-			vmIPv4Addresses, vmIPv6Addresses = vc.addVMInterfaceIPs(
-				nbi,
-				netboxVM,
-				nbVMInterface,
-				nicIPv4Addresses,
-				nicIPv6Addresses,
-				vmIPv4Addresses,
-				vmIPv6Addresses,
-			)
+		nicIPv4Addresses, nicIPv6Addresses, collectedVMIface, macAddress, err := vc.collectVMInterfaceData(
+			nbi,
+			netboxVM,
+			vmwareVM,
+			vmEthernetCard,
+		)
+		if err != nil {
+			return err
 		}
+
+		if utils.FilterInterfaceName(collectedVMIface.Name, vc.SourceConfig.InterfaceFilter) {
+			vc.Logger.Debugf(
+				vc.Ctx,
+				"interface %s is filtered out with interfaceFilter %s",
+				collectedVMIface.Name,
+				vc.SourceConfig.InterfaceFilter,
+			)
+			continue
+		}
+
+		nbVMInterface, err := nbi.AddVMInterface(vc.Ctx, collectedVMIface)
+		if err != nil {
+			return fmt.Errorf("adding VmInterface %+v: %s", collectedVMIface, err)
+		}
+		if macAddress != "" {
+			nbMACAddress, err := common.CreateMACAddressForObjectType(
+				vc.Ctx,
+				nbi,
+				macAddress,
+				nbVMInterface,
+			)
+			if err != nil {
+				return fmt.Errorf("creating MAC address for %+v: %s", collectedVMIface, err)
+			}
+			if err = common.SetPrimaryMACForInterface(vc.Ctx, nbi, nbVMInterface, nbMACAddress); err != nil {
+				return fmt.Errorf("setting primary MAC for %+v: %s", collectedVMIface, err)
+			}
+		}
+
+		vmIPv4Addresses, vmIPv6Addresses = vc.addVMInterfaceIPs(
+			nbi,
+			netboxVM,
+			nbVMInterface,
+			nicIPv4Addresses,
+			nicIPv6Addresses,
+			vmIPv4Addresses,
+			vmIPv6Addresses,
+		)
 	}
 	vc.setVMPrimaryIPAddress(
 		nbi,
@@ -1388,18 +1286,66 @@ func (vc *VmwareSource) syncVMInterfaces(
 	return nil
 }
 
+type vmwareGuestIP struct {
+	address string
+	status  *objects.IPAddressStatus
+}
+
+func extractVirtualEthernetCard(vmDevice types.BaseVirtualDevice) *types.VirtualEthernetCard {
+	ethCard, ok := vmDevice.(types.BaseVirtualEthernetCard)
+	if !ok {
+		return nil
+	}
+	return ethCard.GetVirtualEthernetCard()
+}
+
+func vmwareHostIPv4Status(ipConfig *types.HostIpConfig) *objects.IPAddressStatus {
+	if ipConfig != nil && ipConfig.Dhcp {
+		return &objects.IPAddressStatusDHCP
+	}
+	return &objects.IPAddressStatusActive
+}
+
+func vmwareHostIPv6Status(ipv6 types.HostIpConfigIpV6Address) *objects.IPAddressStatus {
+	if ipv6.DadState == string(types.HostIpConfigIpV6AddressStatusDeprecated) {
+		return &objects.IPAddressStatusDeprecated
+	}
+	switch ipv6.Origin {
+	case string(types.HostIpConfigIpV6AddressConfigTypeDhcp):
+		return &objects.IPAddressStatusDHCP
+	case string(types.HostIpConfigIpV6AddressConfigTypeLinklayer):
+		return &objects.IPAddressStatusSLAAC
+	default:
+		return &objects.IPAddressStatusActive
+	}
+}
+
+func vmwareGuestIPStatus(ip types.NetIpConfigInfoIpAddress) *objects.IPAddressStatus {
+	if ip.State == string(types.NetIpConfigInfoIpAddressStatusDeprecated) {
+		return &objects.IPAddressStatusDeprecated
+	}
+	switch ip.Origin {
+	case string(types.NetIpConfigInfoIpAddressOriginDhcp):
+		return &objects.IPAddressStatusDHCP
+	case string(types.NetIpConfigInfoIpAddressOriginLinklayer):
+		return &objects.IPAddressStatusSLAAC
+	default:
+		return &objects.IPAddressStatusActive
+	}
+}
+
 func (vc *VmwareSource) collectVMInterfaceData(
 	nbi *inventory.NetboxInventory,
 	netboxVM *objects.VM,
 	vmwareVM mo.VirtualMachine,
 	vmEthernetCard *types.VirtualEthernetCard,
-) ([]string, []string, *objects.VMInterface, string, error) {
+) ([]vmwareGuestIP, []vmwareGuestIP, *objects.VMInterface, string, error) {
 	intMac := vmEthernetCard.MacAddress
 	intConnected := vmEthernetCard.Connectable.Connected
 	intDeviceBackingInfo := vmEthernetCard.Backing
 	intDeviceInfo := vmEthernetCard.DeviceInfo
-	nicIPv4Addresses := []string{}
-	nicIPv6Addresses := []string{}
+	nicIPv4Addresses := []vmwareGuestIP{}
+	nicIPv6Addresses := []vmwareGuestIP{}
 	var intMtu int
 	var intNetworkName string
 	var intNetworkPrivate bool
@@ -1407,7 +1353,6 @@ func (vc *VmwareSource) collectVMInterfaceData(
 	intNetworkVlanIDs := []int{}
 	intNetworkVlanIDRanges := []string{}
 
-	// Get info from local vSwitches if possible, else from DistributedPortGroup
 	if backingInfo, ok := intDeviceBackingInfo.(*types.VirtualEthernetCardNetworkBackingInfo); ok {
 		intNetworkName = backingInfo.DeviceName
 		intHostPgroup := vc.Networks.HostPortgroups[netboxVM.Host.Name][intNetworkName]
@@ -1470,9 +1415,8 @@ func (vc *VmwareSource) collectVMInterfaceData(
 		}
 		intDescription = fmt.Sprintf("%s (%s)", intDescription, vlanDescription)
 	}
-	// Find corresponding guest NIC and get IP addresses and connected status
 	for _, guestNic := range vmwareVM.Guest.Net {
-		if intMac != guestNic.MacAddress {
+		if !strings.EqualFold(intMac, guestNic.MacAddress) {
 			continue
 		}
 		intConnected = guestNic.Connected
@@ -1480,12 +1424,16 @@ func (vc *VmwareSource) collectVMInterfaceData(
 		if guestNic.IpConfig != nil {
 			for _, intIP := range guestNic.IpConfig.IpAddress {
 				intIPAddress := fmt.Sprintf("%s/%d", intIP.IpAddress, intIP.PrefixLength)
+				guestIP := vmwareGuestIP{
+					address: intIPAddress,
+					status:  vmwareGuestIPStatus(intIP),
+				}
 				ipVersion := utils.GetIPVersion(intIP.IpAddress)
 				switch ipVersion {
 				case constants.IPv4:
-					nicIPv4Addresses = append(nicIPv4Addresses, intIPAddress)
+					nicIPv4Addresses = append(nicIPv4Addresses, guestIP)
 				case constants.IPv6:
-					nicIPv6Addresses = append(nicIPv6Addresses, intIPAddress)
+					nicIPv6Addresses = append(nicIPv6Addresses, guestIP)
 				default:
 					return nicIPv4Addresses, nicIPv6Addresses, nil, "", fmt.Errorf(
 						"unknown ip version: %s",
@@ -1534,7 +1482,6 @@ func (vc *VmwareSource) collectVMInterfaceData(
 				if intNetworkVlanID == 0 {
 					continue
 				}
-				// nicTaggedVlanList = append(nicTaggedVlanList, nbi.get[intNetworkVlanId])
 			}
 		}
 	}
@@ -1553,24 +1500,22 @@ func (vc *VmwareSource) collectVMInterfaceData(
 	}, strings.ToUpper(intMac), nil
 }
 
-// Function that adds all collected IPs for the vm's interface to netbox.
 func (vc *VmwareSource) addVMInterfaceIPs(
 	nbi *inventory.NetboxInventory,
 	netboxVM *objects.VM,
 	nbVMInterface *objects.VMInterface,
-	nicIPv4Addresses []string,
-	nicIPv6Addresses []string,
+	nicIPv4Addresses []vmwareGuestIP,
+	nicIPv6Addresses []vmwareGuestIP,
 	vmIPv4Addresses []*objects.IPAddress,
 	vmIPv6Addresses []*objects.IPAddress,
 ) ([]*objects.IPAddress, []*objects.IPAddress) {
-	// Add all collected ipv4 addresses for the interface to netbox
-	for _, ipv4Address := range nicIPv4Addresses {
+	for _, ipv4 := range nicIPv4Addresses {
+		ipv4Address := ipv4.address
 		if utils.IsPermittedIPAddress(
 			ipv4Address,
 			vc.SourceConfig.PermittedSubnets,
 			vc.SourceConfig.IgnoredSubnets,
 		) {
-			// VRF
 			ipVRF, err := common.MatchIPToVRF(vc.Ctx, nbi, ipv4Address, vc.SourceConfig.IPVrfRelations)
 			if err != nil {
 				vc.Logger.Warningf(vc.Ctx, "match ip to vrf for %s: %s", ipv4Address, err)
@@ -1584,6 +1529,7 @@ func (vc *VmwareSource) addVMInterfaceIPs(
 					},
 				},
 				Address:            ipv4Address,
+				Status:             ipv4.status,
 				DNSName:            utils.ReverseLookup(ipv4Address),
 				AssignedObjectType: constants.ContentTypeVirtualizationVMInterface,
 				AssignedObjectID:   nbVMInterface.ID,
@@ -1612,14 +1558,13 @@ func (vc *VmwareSource) addVMInterfaceIPs(
 		}
 	}
 
-	// Add all collected ipv6 addresses for the interface to netbox
-	for _, ipv6Address := range nicIPv6Addresses {
+	for _, ipv6 := range nicIPv6Addresses {
+		ipv6Address := ipv6.address
 		if utils.IsPermittedIPAddress(
 			ipv6Address,
 			vc.SourceConfig.PermittedSubnets,
 			vc.SourceConfig.IgnoredSubnets,
 		) {
-			// VRF
 			ipVRF, err := common.MatchIPToVRF(vc.Ctx, nbi, ipv6Address, vc.SourceConfig.IPVrfRelations)
 			if err != nil {
 				vc.Logger.Warningf(vc.Ctx, "match ip to vrf for %s: %s", ipv6Address, err)
@@ -1633,6 +1578,7 @@ func (vc *VmwareSource) addVMInterfaceIPs(
 					},
 				},
 				Address:            ipv6Address,
+				Status:             ipv6.status,
 				DNSName:            utils.ReverseLookup(ipv6Address),
 				AssignedObjectType: constants.ContentTypeVirtualizationVMInterface,
 				AssignedObjectID:   nbVMInterface.ID,
@@ -1643,10 +1589,10 @@ func (vc *VmwareSource) addVMInterfaceIPs(
 				continue
 			}
 			vmIPv6Addresses = append(vmIPv6Addresses, nbIPv6Address)
-			prefix, mask, err := utils.GetPrefixAndMaskFromIPAddress(nbIPv6Address.Address)
+			prefix, _, err := utils.GetPrefixAndMaskFromIPAddress(nbIPv6Address.Address)
 			if err != nil {
 				vc.Logger.Warningf(vc.Ctx, "extract prefix from ip address: %s", err)
-			} else if mask != constants.MaxIPv6MaskBits {
+			} else if !utils.IsHostPrefix(prefix) {
 				prefixStruct := &objects.Prefix{
 					Prefix: prefix,
 					VRF:    ipVRF,
@@ -1661,10 +1607,6 @@ func (vc *VmwareSource) addVMInterfaceIPs(
 	return vmIPv4Addresses, vmIPv6Addresses
 }
 
-// setVMPrimaryIPAddress updates the vm's primary IP in the following way:
-// we loop through all of the collected IPv4 and IPv6 addresses for the vm.
-// If any of the ips is in the same subnet as the default gateway, we choose it.
-// If there is no ip in the subnet of the default gateway, we choose the first one.
 func (vc *VmwareSource) setVMPrimaryIPAddress(
 	nbi *inventory.NetboxInventory,
 	netboxVM *objects.VM,
@@ -1673,33 +1615,23 @@ func (vc *VmwareSource) setVMPrimaryIPAddress(
 	vmIPv4Addresses []*objects.IPAddress,
 	vmIPv6Addresses []*objects.IPAddress,
 ) {
-	if len(vmIPv4Addresses) > 0 || len(vmIPv6Addresses) > 0 {
-		var vmIPv4PrimaryAddress *objects.IPAddress
-		for _, addr := range vmIPv4Addresses {
-			if vmIPv4PrimaryAddress == nil ||
-				utils.SubnetContainsIPAddress(vmDefaultGatewayIpv4, addr.Address) {
-				vmIPv4PrimaryAddress = addr
-			}
-		}
-		var vmIPv6PrimaryAddress *objects.IPAddress
-		for _, addr := range vmIPv6Addresses {
-			if vmIPv6PrimaryAddress == nil ||
-				utils.SubnetContainsIPAddress(vmDefaultGatewayIpv6, addr.Address) {
-				vmIPv6PrimaryAddress = addr
-			}
-		}
-		// Don't set link-local IPv6 as primary when a routable IPv4 exists
-		if vmIPv6PrimaryAddress != nil && vmIPv4PrimaryAddress != nil &&
-			strings.HasPrefix(vmIPv6PrimaryAddress.Address, "fe80:") {
-			vmIPv6PrimaryAddress = nil
-		}
-		newNetboxVM := *netboxVM
-		newNetboxVM.PrimaryIPv4 = vmIPv4PrimaryAddress
-		newNetboxVM.PrimaryIPv6 = vmIPv6PrimaryAddress
-		_, err := nbi.AddVM(vc.Ctx, &newNetboxVM)
-		if err != nil {
-			vc.Logger.Warningf(vc.Ctx, "updating vm's primary ip: %s", err)
-		}
+	vmIPv4PrimaryAddress, vmIPv6PrimaryAddress := common.SelectPrimaryIPs(
+		vmIPv4Addresses,
+		vmIPv6Addresses,
+		vmDefaultGatewayIpv4,
+		vmDefaultGatewayIpv6,
+		vc.SourceConfig.PermittedSubnets,
+		vc.SourceConfig.IgnoredSubnets,
+	)
+	if vmIPv4PrimaryAddress == nil && vmIPv6PrimaryAddress == nil {
+		return
+	}
+	newNetboxVM := *netboxVM
+	newNetboxVM.PrimaryIPv4 = vmIPv4PrimaryAddress
+	newNetboxVM.PrimaryIPv6 = vmIPv6PrimaryAddress
+	_, err := nbi.AddVM(vc.Ctx, &newNetboxVM)
+	if err != nil {
+		vc.Logger.Warningf(vc.Ctx, "updating vm's primary ip: %s", err)
 	}
 }
 
@@ -1709,7 +1641,6 @@ func (vc *VmwareSource) addVMContact(
 	vmOwners []string,
 	vmOwnerEmails []string,
 ) error {
-	// If vm owner name was found we also add contact assignment to the vm
 	var vmMailMapFallback bool
 	if len(vmOwners) > 0 && len(vmOwnerEmails) > 0 && len(vmOwners) != len(vmOwnerEmails) {
 		vc.Logger.Debugf(
@@ -1759,9 +1690,6 @@ func (vc *VmwareSource) addVMContact(
 	return nil
 }
 
-// createVmwareClusterType creates a new VMware cluster type in Netbox.
-// It takes a NetboxInventory object as input and returns the created
-// ClusterType object and an error, if any.
 func (vc *VmwareSource) createVmwareClusterType(
 	nbi *inventory.NetboxInventory,
 ) (*objects.ClusterType, error) {
@@ -1779,9 +1707,6 @@ func (vc *VmwareSource) createVmwareClusterType(
 	return clusterType, nil
 }
 
-// createHypotheticalCluster creates a cluster with name clusterName. This function is needed
-// for all hosts that are not assigned to cluster so we can assign them to hypotheticalCluster.
-// for more see: https://github.com/bl4ko/netbox-ssot/issues/141
 func (vc *VmwareSource) createHypotheticalCluster(
 	nbi *inventory.NetboxInventory,
 	hostName string,
@@ -1821,9 +1746,6 @@ func (vc *VmwareSource) createHypotheticalCluster(
 	return nbCluster, nil
 }
 
-// vmwareConnectionStateToDeviceStatus maps a vCenter host ConnectionState to a
-// netbox DeviceStatus. Any non-connected state (disconnected, notResponding)
-// maps to offline.
 func vmwareConnectionStateToDeviceStatus(
 	state types.HostSystemConnectionState,
 ) *objects.DeviceStatus {

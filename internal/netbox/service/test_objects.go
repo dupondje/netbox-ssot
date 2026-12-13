@@ -18,7 +18,6 @@ var MockDefaultSsotTag = &objects.Tag{
 	Name: constants.SsotTagName,
 }
 
-// Hardcoded mock API responses for tags endpoint.
 var (
 	MockTagsGetResponse = Response[objects.Tag]{
 		Count:    2, //nolint:mnd
@@ -57,7 +56,6 @@ var (
 	}
 )
 
-// Hardcoded mock api return values for tenant endpoint.
 var (
 	MockTenantsGetResponse = Response[objects.Tenant]{
 		Count:    2, //nolint:mnd
@@ -102,7 +100,6 @@ var (
 	}
 )
 
-// Hardcoded mock api return values for site endpoint.
 var (
 	MockSitesGetResponse = Response[objects.Site]{
 		Count:    2, //nolint:mnd
@@ -147,7 +144,6 @@ var (
 	}
 )
 
-// Hardcoded mock api return values for VlanGroup endpoint.
 var (
 	MockVlanGroupsGetResponse = Response[objects.VlanGroup]{
 		Count:    1,
@@ -180,7 +176,6 @@ var (
 	}
 )
 
-// Hardcoded mock api return values for DeviceRole endpoint.
 var (
 	MockDeviceRolesGetResponse = Response[objects.DeviceRole]{
 		Count:    1,
@@ -216,9 +211,6 @@ var (
 	}
 )
 
-// Hardcoded mock api return values for prefix endpoint.
-// MockPrefixGetResponse simulates NetBox returning prefixes with object-type
-// custom fields as nested objects (the read format from the NetBox REST API).
 var (
 	MockPrefixGetResponse = Response[objects.Prefix]{
 		Count:    1,
@@ -229,8 +221,6 @@ var (
 				NetboxObject: objects.NetboxObject{
 					ID:   1,
 					Tags: []*objects.Tag{MockDefaultSsotTag},
-					// NetBox returns object-type custom fields as nested objects.
-					// This is the read format — write format expects just the ID.
 					CustomFields: map[string]interface{}{
 						"source":           "test",
 						"orphan_last_seen": nil,
@@ -269,7 +259,6 @@ var (
 	}
 )
 
-// Mock responses for ContactRole endpoint.
 var (
 	MockContactRolesGetResponse = Response[objects.ContactRole]{
 		Count: 1, Next: nil, Previous: nil,
@@ -293,7 +282,6 @@ var (
 	}
 )
 
-// Mock responses for ContactGroup endpoint.
 var (
 	MockContactGroupsGetResponse = Response[objects.ContactGroup]{
 		Count: 1, Next: nil, Previous: nil,
@@ -317,7 +305,6 @@ var (
 	}
 )
 
-// Mock responses for Contact endpoint.
 var (
 	MockContactsGetResponse = Response[objects.Contact]{
 		Count: 1, Next: nil, Previous: nil,
@@ -338,7 +325,6 @@ var (
 	}
 )
 
-// Mock responses for ContactAssignment endpoint.
 var (
 	MockContactAssignmentsGetResponse = Response[objects.ContactAssignment]{
 		Count: 1, Next: nil, Previous: nil,
@@ -362,7 +348,6 @@ var (
 	}
 )
 
-// Mock responses for CustomField endpoint.
 var (
 	MockCustomFieldsGetResponse = Response[objects.CustomField]{
 		Count: 1, Next: nil, Previous: nil,
@@ -386,7 +371,6 @@ var (
 	}
 )
 
-// Mock responses for Location endpoint.
 var (
 	MockLocationsGetResponse = Response[objects.Location]{
 		Count: 1, Next: nil, Previous: nil,
@@ -410,7 +394,6 @@ var (
 	}
 )
 
-// Mock responses for SiteGroup endpoint.
 var (
 	MockSiteGroupsGetResponse = Response[objects.SiteGroup]{
 		Count: 1, Next: nil, Previous: nil,
@@ -434,7 +417,6 @@ var (
 	}
 )
 
-// Mock responses for Manufacturer endpoint.
 var (
 	MockManufacturersGetResponse = Response[objects.Manufacturer]{
 		Count: 1, Next: nil, Previous: nil,
@@ -458,7 +440,6 @@ var (
 	}
 )
 
-// Mock responses for DeviceType endpoint.
 var (
 	MockDeviceTypesGetResponse = Response[objects.DeviceType]{
 		Count: 1, Next: nil, Previous: nil,
@@ -482,7 +463,6 @@ var (
 	}
 )
 
-// Mock responses for Platform endpoint.
 var (
 	MockPlatformsGetResponse = Response[objects.Platform]{
 		Count: 1, Next: nil, Previous: nil,
@@ -506,7 +486,6 @@ var (
 	}
 )
 
-// Mock responses for Device endpoint.
 var (
 	MockDevicesGetResponse = Response[objects.Device]{
 		Count: 1, Next: nil, Previous: nil,
@@ -527,7 +506,6 @@ var (
 	}
 )
 
-// Mock responses for Interface endpoint.
 var (
 	MockInterfacesGetResponse = Response[objects.Interface]{
 		Count: 1, Next: nil, Previous: nil,
@@ -548,7 +526,6 @@ var (
 	}
 )
 
-// Mock responses for VirtualDeviceContext endpoint.
 var (
 	MockVirtualDeviceContextsGetResponse = Response[objects.VirtualDeviceContext]{
 		Count: 1, Next: nil, Previous: nil,
@@ -569,7 +546,6 @@ var (
 	}
 )
 
-// Mock responses for MACAddress endpoint.
 var (
 	MockMACAddressesGetResponse = Response[objects.MACAddress]{
 		Count: 1, Next: nil, Previous: nil,
@@ -590,7 +566,6 @@ var (
 	}
 )
 
-// Mock responses for Vlan endpoint.
 var (
 	MockVlansGetResponse = Response[objects.Vlan]{
 		Count: 1, Next: nil, Previous: nil,
@@ -614,7 +589,6 @@ var (
 	}
 )
 
-// Mock responses for IPAddress endpoint.
 var (
 	MockIPAddressesGetResponse = Response[objects.IPAddress]{
 		Count: 1, Next: nil, Previous: nil,
@@ -635,7 +609,6 @@ var (
 	}
 )
 
-// Mock responses for ClusterType endpoint.
 var (
 	MockClusterTypesGetResponse = Response[objects.ClusterType]{
 		Count: 1, Next: nil, Previous: nil,
@@ -659,7 +632,6 @@ var (
 	}
 )
 
-// Mock responses for ClusterGroup endpoint.
 var (
 	MockClusterGroupsGetResponse = Response[objects.ClusterGroup]{
 		Count: 1, Next: nil, Previous: nil,
@@ -683,7 +655,6 @@ var (
 	}
 )
 
-// Mock responses for Cluster endpoint.
 var (
 	MockClustersGetResponse = Response[objects.Cluster]{
 		Count: 1, Next: nil, Previous: nil,
@@ -704,7 +675,6 @@ var (
 	}
 )
 
-// Mock responses for VM endpoint.
 var (
 	MockVMsGetResponse = Response[objects.VM]{
 		Count: 1, Next: nil, Previous: nil,
@@ -725,7 +695,6 @@ var (
 	}
 )
 
-// Mock responses for VMInterface endpoint.
 var (
 	MockVMInterfacesGetResponse = Response[objects.VMInterface]{
 		Count: 1, Next: nil, Previous: nil,
@@ -746,7 +715,6 @@ var (
 	}
 )
 
-// Mock responses for VirtualDisk endpoint.
 var (
 	MockVirtualDisksGetResponse = Response[objects.VirtualDisk]{
 		Count: 1, Next: nil, Previous: nil,
@@ -770,7 +738,6 @@ var (
 	}
 )
 
-// Mock responses for WirelessLAN endpoint.
 var (
 	MockWirelessLANsGetResponse = Response[objects.WirelessLAN]{
 		Count: 1, Next: nil, Previous: nil,
@@ -791,7 +758,6 @@ var (
 	}
 )
 
-// Mock responses for WirelessLANGroup endpoint.
 var (
 	MockWirelessLANGroupsGetResponse = Response[objects.WirelessLANGroup]{
 		Count: 1, Next: nil, Previous: nil,
@@ -819,12 +785,12 @@ const (
 	MockVersionResponseJSON = "{\"django-version\": \"4.2.10\"}"
 )
 
-// mockEndpointHandler creates a generic HTTP handler for a mock NetBox API endpoint.
-// It supports GET (returns getResp), POST (echoes request body with injected createID, 201),
-// PATCH (validates custom_fields, returns patchResp), and DELETE (204 no content).
-// POST echoes the request body back with the create response's ID injected, so callers
-// see their own field values (matching the real NetBox API behavior).
-func mockEndpointHandler(getResp interface{}, createID int, patchResp interface{}) http.HandlerFunc {
+func mockEndpointHandler(
+	getResp interface{},
+	createID int,
+	patchResp interface{},
+	postTransform func(map[string]interface{}),
+) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -839,14 +805,17 @@ func mockEndpointHandler(getResp interface{}, createID int, patchResp interface{
 			if err := validateCustomFieldsPayload(body); err != nil {
 				w.WriteHeader(http.StatusBadRequest)
 				errResp := map[string][]string{"custom_fields": {err.Error()}}
-				resp, _ := json.Marshal(errResp)
-				_, _ = w.Write(resp)
+				if resp, marshalErr := json.Marshal(errResp); marshalErr == nil {
+					_, _ = w.Write(resp)
+				}
 				return
 			}
-			// Echo request body with injected ID (mimics real NetBox behavior).
 			var obj map[string]interface{}
 			if err := json.Unmarshal(body, &obj); err == nil {
 				obj["id"] = createID
+				if postTransform != nil {
+					postTransform(obj)
+				}
 			}
 			w.WriteHeader(http.StatusCreated)
 			resp, err := json.Marshal(obj)
@@ -859,8 +828,9 @@ func mockEndpointHandler(getResp interface{}, createID int, patchResp interface{
 			if err := validateCustomFieldsPayload(body); err != nil {
 				w.WriteHeader(http.StatusBadRequest)
 				errResp := map[string][]string{"custom_fields": {err.Error()}}
-				resp, _ := json.Marshal(errResp)
-				_, _ = w.Write(resp)
+				if resp, marshalErr := json.Marshal(errResp); marshalErr == nil {
+					_, _ = w.Write(resp)
+				}
 				return
 			}
 			w.WriteHeader(http.StatusOK)
@@ -872,12 +842,36 @@ func mockEndpointHandler(getResp interface{}, createID int, patchResp interface{
 		case http.MethodDelete:
 			w.WriteHeader(http.StatusNoContent)
 		default:
-			log.Printf("Wrong http method: %q", r.Method) //nolint:gosec
+			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
 	}
 }
 
-// mockEndpoint groups mock response data for a single API endpoint.
+func expandContactAssignmentPost(obj map[string]interface{}) {
+	if contactID, ok := obj["contact"].(float64); ok {
+		id := int(contactID)
+		contact := objects.Contact{NetboxObject: objects.NetboxObject{ID: id}}
+		for _, c := range MockContactsGetResponse.Results {
+			if c.ID == id {
+				contact = c
+				break
+			}
+		}
+		obj["contact"] = contact
+	}
+	if roleID, ok := obj["role"].(float64); ok {
+		id := int(roleID)
+		role := objects.ContactRole{NetboxObject: objects.NetboxObject{ID: id}}
+		for _, r := range MockContactRolesGetResponse.Results {
+			if r.ID == id {
+				role = r
+				break
+			}
+		}
+		obj["role"] = role
+	}
+}
+
 type mockEndpoint struct {
 	path     constants.APIPath
 	get      interface{}
@@ -889,16 +883,13 @@ func CreateMockServer() *httptest.Server {
 	handler := http.NewServeMux()
 
 	endpoints := []mockEndpoint{
-		// Extras
 		{constants.TagsAPIPath, MockTagsGetResponse, 1, MockTagPatchResponse},
 		{constants.CustomFieldsAPIPath, MockCustomFieldsGetResponse, 3, MockCustomFieldPatchResponse},
-		// Tenancy
 		{constants.TenantsAPIPath, MockTenantsGetResponse, 3, MockTenantPatchResponse},
 		{constants.ContactRolesAPIPath, MockContactRolesGetResponse, 3, MockContactRolePatchResponse},
 		{constants.ContactGroupsAPIPath, MockContactGroupsGetResponse, 3, MockContactGroupPatchResponse},
 		{constants.ContactsAPIPath, MockContactsGetResponse, 3, MockContactPatchResponse},
 		{constants.ContactAssignmentsAPIPath, MockContactAssignmentsGetResponse, 3, MockContactAssignmentPatchResponse},
-		// DCIM
 		{constants.SitesAPIPath, MockSitesGetResponse, 3, MockSitePatchResponse},
 		{constants.SiteGroupsAPIPath, MockSiteGroupsGetResponse, 3, MockSiteGroupPatchResponse},
 		{constants.LocationsAPIPath, MockLocationsGetResponse, 3, MockLocationPatchResponse},
@@ -913,28 +904,28 @@ func CreateMockServer() *httptest.Server {
 			MockVirtualDeviceContextsGetResponse, 3, MockVirtualDeviceContextPatchResponse,
 		},
 		{constants.MACAddressesAPIPath, MockMACAddressesGetResponse, 3, MockMACAddressPatchResponse},
-		// IPAM
 		{constants.VlanGroupsAPIPath, MockVlanGroupsGetResponse, 1, MockVlanGroupPatchResponse},
 		{constants.VlansAPIPath, MockVlansGetResponse, 3, MockVlanPatchResponse},
 		{constants.IPAddressesAPIPath, MockIPAddressesGetResponse, 3, MockIPAddressPatchResponse},
 		{constants.PrefixesAPIPath, MockPrefixGetResponse, 2, MockPrefixPatchResponse},
-		// Virtualization
 		{constants.ClusterTypesAPIPath, MockClusterTypesGetResponse, 3, MockClusterTypePatchResponse},
 		{constants.ClusterGroupsAPIPath, MockClusterGroupsGetResponse, 3, MockClusterGroupPatchResponse},
 		{constants.ClustersAPIPath, MockClustersGetResponse, 3, MockClusterPatchResponse},
 		{constants.VirtualMachinesAPIPath, MockVMsGetResponse, 3, MockVMPatchResponse},
 		{constants.VMInterfacesAPIPath, MockVMInterfacesGetResponse, 3, MockVMInterfacePatchResponse},
 		{constants.VirtualDisksAPIPath, MockVirtualDisksGetResponse, 3, MockVirtualDiskPatchResponse},
-		// Wireless
 		{constants.WirelessLANsAPIPath, MockWirelessLANsGetResponse, 3, MockWirelessLANPatchResponse},
 		{constants.WirelessLANGroupsAPIPath, MockWirelessLANGroupsGetResponse, 3, MockWirelessLANGroupPatchResponse},
 	}
 
-	for _, ep := range endpoints {
-		handler.HandleFunc(string(ep.path), mockEndpointHandler(ep.get, ep.createID, ep.patch))
+	postTransforms := map[constants.APIPath]func(map[string]interface{}){
+		constants.ContactAssignmentsAPIPath: expandContactAssignmentPost,
 	}
 
-	// Special handlers
+	for _, ep := range endpoints {
+		handler.HandleFunc(string(ep.path), mockEndpointHandler(ep.get, ep.createID, ep.patch, postTransforms[ep.path]))
+	}
+
 	handler.HandleFunc("/api/status/", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, err := io.WriteString(w, MockVersionResponseJSON)
@@ -945,11 +936,11 @@ func CreateMockServer() *httptest.Server {
 
 	handler.HandleFunc("/api/read-error", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
-		//nolint:all
-		w.(http.Flusher).Flush()
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
 	})
 
-	// Wildcard handler for all other paths
 	handler.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, err := io.WriteString(w, `{"error": "page not found"}`)
@@ -980,7 +971,6 @@ var FailingMockNetboxClient = &NetboxClient{
 type FailingHTTPClient struct{}
 
 func (m *FailingHTTPClient) RoundTrip(_ *http.Request) (*http.Response, error) {
-	// Return an error to simulate a failure in the HTTP request
 	return nil, fmt.Errorf("mock error")
 }
 
@@ -995,7 +985,6 @@ var MockNetboxClientWithReadError = &NetboxClient{
 type FailingHTTPClientRead struct{}
 
 func (m *FailingHTTPClientRead) RoundTrip(_ *http.Request) (*http.Response, error) {
-	// Simulate a response with a FaultyReader as its Body
 	return &http.Response{
 		StatusCode: http.StatusInternalServerError,
 		Body:       io.NopCloser(&FaultyReader{}),
@@ -1003,10 +992,6 @@ func (m *FailingHTTPClientRead) RoundTrip(_ *http.Request) (*http.Response, erro
 	}, nil
 }
 
-// validateCustomFieldsPayload mimics NetBox 4.2.x REST API validation:
-// object-type custom field values must be sent as scalar IDs, not as nested
-// objects. If a custom_fields value is a map containing "display", NetBox
-// returns 400: "Cannot resolve keyword 'display' into field".
 func validateCustomFieldsPayload(body []byte) error {
 	var payload map[string]interface{}
 	if err := json.Unmarshal(body, &payload); err != nil {
@@ -1024,7 +1009,7 @@ func validateCustomFieldsPayload(body []byte) error {
 		if nested, isMap := val.(map[string]interface{}); isMap {
 			if _, hasDisplay := nested["display"]; hasDisplay {
 				return fmt.Errorf(
-					"cannot resolve keyword 'display' into field for custom_field '%s'", key, //nolint:perfsprint
+					"cannot resolve keyword 'display' into field for custom_field '%s'", key,
 				)
 			}
 		}
